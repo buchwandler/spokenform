@@ -486,3 +486,10 @@ def test_cjk_sequence_fallback_preserves_unknown_punctuation() -> None:
     assert render_sequence("XJ9", language="ko", policy=policy) == "X J 구"
     assert render_sequence("XJ9", language="zh", policy=policy) == "X J 九"
     assert render_sequence("a.b/c", language="zh", policy=policy) == "a . b / c"
+
+
+def test_english_dotted_id_card_is_not_claimed_as_biology() -> None:
+    result = prepare("Bring your I.D. card.", language="en", use_spacy=False)
+
+    assert result.spoken_text == "Bring your I D card."
+    assert not any(item.rule == "sequence.biology" for item in result.source_replacements)

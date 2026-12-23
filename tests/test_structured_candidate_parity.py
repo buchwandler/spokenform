@@ -50,7 +50,7 @@ def test_resolve_structured_candidates_matches_runtime_resolution(
         ("PIN 1972", "P I N one nine seven two", ("sequence.product",)),
         ("serial 2014-ABC", "serial number two zero one four A B C", ("sequence.product",)),
         ("He is called ART.", "He is called ART.", ()),
-        ("resident IDs", "resident IDs", ()),
+        ("resident IDs", "resident I Ds", ("abbr:IDs",)),
         ("Python 3.9.7", "Python three dot nine dot seven", ("sequence.version",)),
     ],
 )

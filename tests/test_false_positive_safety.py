@@ -104,20 +104,24 @@ def test_ambiguous_uppercase_art_is_not_guessed_as_an_initialism() -> None:
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("source", "expected", "rule"),
     (
-        "IDs",
-        "resident IDs",
-        "It was locked to resident IDs.",
-        "PCs",
-        "ICs",
+        ("IDs", "I Ds", "abbr:IDs"),
+        ("resident IDs", "resident I Ds", "abbr:IDs"),
+        ("It was locked to resident IDs.", "It was locked to resident I Ds.", "abbr:IDs"),
+        ("PCs", "PCs", None),
+        ("ICs", "ICs", None),
     ),
 )
-def test_plural_initialism_shapes_are_not_claimed_as_chemical_formulas(source: str) -> None:
+def test_plural_initialisms_use_registered_id_without_chemistry_claims(
+    source: str, expected: str, rule: str | None
+) -> None:
     result = prepare(source, language="en", use_spacy=False)
 
-    assert result.spoken_text == source
+    assert result.spoken_text == expected
     assert not any(item.rule == "sequence.formula" for item in result.source_replacements)
+    if rule is not None:
+        assert any(item.rule == rule for item in result.source_replacements)
 
 
 @pytest.mark.parametrize("source", ("NaCl", "H2O", "H₂O", "H5N1", "Al(OH)3", "CO2", "Fe2O3"))

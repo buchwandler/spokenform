@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from typing import NotRequired, TypedDict
 
 import cn2an
 import numeralform
@@ -13,6 +14,14 @@ from .language import base_language, normalize_language, resolve_numeralform_loc
 
 Number = int | str | Decimal
 _INTEGER_RE = re.compile(r"^[+-]?\d+$")
+
+
+class _NumeralformRenderKwargs(TypedDict):
+    locale: str
+    form: str | None
+    style: str | None
+    gender: NotRequired[str]
+    syntax: NotRequired[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +145,7 @@ def _render_numeralform(
             morphology={"gender": gender},
         )
     )
-    render_kwargs: dict[str, object] = {
+    render_kwargs: _NumeralformRenderKwargs = {
         "locale": backend.language,
         "form": form,
         "style": style,

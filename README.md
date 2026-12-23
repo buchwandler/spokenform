@@ -249,6 +249,8 @@ The filter runs after semantic recognition and does not modify protected spans.
 For generic uppercase acronyms, `generic_acronym_case="lower"` renders `ABC`
 as `a b c`; the default and `"upper"` render it as `A B C`. Lexical acronyms,
 preserved terms, and known initialisms retain their existing policies.
+
+English `ID` is a case-sensitive registered alias of `I.D.` and expands to `I D`; `IDs` and possessives preserve their suffixes (`I Ds`, `I D's`, and `I D’s`). Lowercase `id` and code-shaped `ID123` remain unchanged. The English ID registry fix requires `abbr2words>=0.2.17,<0.3.0`; Spokenform also prevents `I.D. card` from being treated as biology.
 The [`API policy reference`](docs/api.md#configuration-policy-modes) explains
 the `generic_acronym_mode`, `registered_acronym_mode`, and `long_number_mode`
 choices, including their false-positive tradeoffs.

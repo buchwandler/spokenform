@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import re
+
+import pytest
+
 from spokenform import (
     PreparationConfig,
+    TokenAnnotation,
     add_abbreviation,
     has_abbreviation,
     prepare,
@@ -15,6 +20,23 @@ ABBREVIATION_ONLY = PreparationConfig(
     expand_numbers=False,
     normalize_whitespace=False,
     use_spacy=False,
+)
+
+ID_PRONUNCIATION_FIXTURE = (
+    "Please show me your ID. Bring your I.D. card. The IDs are valid. "
+    "The ID’s owner left. The ID's owner left. The id and ego. "
+    "ART is reading the ID. B-E. NASA WORLD ID123."
+)
+ID_PRONUNCIATION_EXPECTED = (
+    "Please show me your I D. Bring your I D card. The I Ds are valid. "
+    "The I D’s owner left. The I D's owner left. The id and ego. "
+    "ART is reading the I D. B-E NASA WORLD ID123."
+)
+ID_ANNOTATIONS = tuple(
+    TokenAnnotation(match.start(), match.end(), text=match.group(), pos="PROPN")
+    for match in re.finditer(
+        r"I\.D\.|ID123|ID['’]s|IDs|ID|id|B-E|NASA|WORLD", ID_PRONUNCIATION_FIXTURE
+    )
 )
 
 EN_ABBREVIATION_CASES = (
@@ -202,3 +224,108 @@ def test_custom_abbreviation_punctuation_boundaries() -> None:
     assert prepare("(Dr.) Smith", config=ABBREVIATION_ONLY).spoken_text == "(Doctor) Smith"
     assert prepare('He said "etc."', config=ABBREVIATION_ONLY).spoken_text == 'He said "et cetera"'
     assert prepare("Dr.foo", config=ABBREVIATION_ONLY).spoken_text == "Dr.foo"
+
+
+@pytest.mark.parametrize(
+    ("config", "annotated"),
+    [
+        (None, False),
+        (None, True),
+        (ABBREVIATION_ONLY, False),
+        (ABBREVIATION_ONLY, True),
+    ],
+    ids=("full", "full-annotated", "abbreviation-only", "abbreviation-only-annotated"),
+)
+def test_english_id_pronunciation_pipeline_and_source_mappings(
+    config: PreparationConfig | None, annotated: bool
+) -> None:
+    result = prepare(
+        ID_PRONUNCIATION_FIXTURE,
+        language="en",
+        config=config,
+        use_spacy=False,
+        annotations=ID_ANNOTATIONS if annotated else None,
+    )
+
+    assert result.spoken_text == ID_PRONUNCIATION_EXPECTED
+    assert any(
+        item.source == "ID" and item.rule == "abbr:I.D." for item in result.source_replacements
+    )
+    assert any(
+        item.source == "I.D." and item.rule == "abbr:I.D." for item in result.source_replacements
+    )
+    assert any(
+        item.source == "IDs" and item.rule == "abbr:IDs" for item in result.source_replacements
+    )
+    assert not any(item.rule == "sequence.biology" for item in result.source_replacements)
+    assert result.protected_spans == ()
+    assert result.reserved_spans == ()
+    assert result.offset_map is not None
+    edits = result.source_replacements
+    assert edits == tuple(sorted(edits, key=lambda item: (item.source_start, item.output_start)))
+    assert all(
+        left.source_end <= right.source_start for left, right in zip(edits, edits[1:], strict=False)
+    )
+
+    reconstructed: list[str] = []
+    cursor = 0
+    for edit in edits:
+        assert ID_PRONUNCIATION_FIXTURE[edit.source_start : edit.source_end] == edit.source
+        assert result.spoken_text[edit.output_start : edit.output_end] == edit.replacement
+        assert result.map_source_span(edit.source_start, edit.source_end) == (
+            edit.output_start,
+            edit.output_end,
+        )
+        reconstructed.extend(
+            (ID_PRONUNCIATION_FIXTURE[cursor : edit.source_start], edit.replacement)
+        )
+        cursor = edit.source_end
+    reconstructed.append(ID_PRONUNCIATION_FIXTURE[cursor:])
+    assert "".join(reconstructed) == result.spoken_text
+
+
+def test_english_id_dotted_card_is_protected_from_biomedical_recognition() -> None:
+    source = "Bring your I.D. card."
+    start = source.index("I.D.")
+    result = prepare(
+        source,
+        language="en",
+        protected_spans=[(start, start + len("I.D."))],
+        use_spacy=False,
+    )
+
+    assert result.spoken_text == source
+    assert [(span.start, span.end) for span in result.protected_spans] == [
+        (start, start + len("I.D."))
+    ]
+    assert not any(item.rule == "sequence.biology" for item in result.source_replacements)
+
+
+@pytest.mark.parametrize(
+    ("config", "annotated"),
+    [
+        (None, False),
+        (None, True),
+        (ABBREVIATION_ONLY, False),
+        (ABBREVIATION_ONLY, True),
+    ],
+    ids=("full", "full-annotated", "abbreviation-only", "abbreviation-only-annotated"),
+)
+def test_english_id_pronunciation_respects_explicit_id_override(
+    config: PreparationConfig | None, annotated: bool
+) -> None:
+    reset_abbreviations("en")
+    try:
+        add_abbreviation("ID", "I D", language="en", case_sensitive=True)
+        result = prepare(
+            ID_PRONUNCIATION_FIXTURE,
+            language="en",
+            config=config,
+            use_spacy=False,
+            annotations=ID_ANNOTATIONS if annotated else None,
+        )
+        assert result.spoken_text == ID_PRONUNCIATION_EXPECTED
+        assert any(item.rule == "abbr:ID" for item in result.source_replacements)
+        assert not any(item.rule == "sequence.biology" for item in result.source_replacements)
+    finally:
+        reset_abbreviations("en")

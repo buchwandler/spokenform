@@ -52,11 +52,11 @@ downstream in kokorog2p; the adapter does not claim those categories.
 This audit intentionally does not port language detection, markup parsing, mixed
 language orchestration, lexicon lookup, phoneme suffix rules, token IDs, or model
 specific quote/dash behavior into spokenform. French, Spanish, Italian, and
-Portuguese are
-ready for downstream handoff only with the released `abbr2words>=0.2.16,<0.3.0`
-prerequisite and their real parity gates; package publication remains the release
-workflow boundary. Spanish, Italian, Portuguese, and Czech time ownership is
-intentionally deferred until reviewed time corpora exist. English semantic
+Portuguese are ready for downstream handoff only with the released
+`abbr2words>=0.2.17,<0.3.0` prerequisite, including the English `ID`/`IDs` alias
+and possessive fix, and their real parity gates; package publication remains the
+release workflow boundary.
+Spanish, Italian, Portuguese, and Czech time ownership is intentionally deferred until reviewed time corpora exist. English semantic
 number categories are available in the direct spokenform API, while years,
 ordinals, Roman numerals, phone/ID and dotted sequences, numeric suffixes, and
 G2P decisions remain downstream-owned.
