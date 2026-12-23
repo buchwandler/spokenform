@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import NotRequired, TypedDict
+from typing import TypedDict
 
 import cn2an
 import numeralform
@@ -16,12 +16,12 @@ Number = int | str | Decimal
 _INTEGER_RE = re.compile(r"^[+-]?\d+$")
 
 
-class _NumeralformRenderKwargs(TypedDict):
+class _NumeralformRenderKwargs(TypedDict, total=False):
     locale: str
     form: str | None
     style: str | None
-    gender: NotRequired[str]
-    syntax: NotRequired[str]
+    gender: str
+    syntax: str
 
 
 @dataclass(frozen=True, slots=True)
