@@ -5,11 +5,15 @@ import re
 import pytest
 
 from spokenform import (
+    GlossaryEntry,
     PreparationConfig,
+    SpeechProfile,
     TokenAnnotation,
     add_abbreviation,
     has_abbreviation,
     prepare,
+    prepare_for_kokorog2p,
+    prepare_for_piperg2p,
     remove_abbreviation,
     reset_abbreviations,
 )
@@ -299,6 +303,162 @@ def test_english_id_dotted_card_is_protected_from_biomedical_recognition() -> No
         (start, start + len("I.D."))
     ]
     assert not any(item.rule == "sequence.biology" for item in result.source_replacements)
+
+
+ENGLISH_LEXICAL_POSSESSIVE_CASES = (
+    ("Threaten a SecUnit's client", "Threaten a SecUnit's client"),
+    ("SecUnit’s client", "SecUnit’s client"),
+    ("SecUnit", "SecUnit"),
+    ("SecUnits", "SecUnits"),
+    ("SecUnits' clients", "SecUnits' clients"),
+    ("SecUnits’ clients", "SecUnits’ clients"),
+    ("robot's client", "robot's client"),
+    ("don't", "don't"),
+    ("O'Connor", "O'Connor"),
+    ("MedBot's client", "MedBot's client"),
+    ("“MedBot's” client", "“MedBot's” client"),
+    ("(MedBot's),", "(MedBot's),"),
+    ("MedBot's, MedBot’s.", "MedBot's, MedBot’s."),
+    ("MedBot's", "MedBot's"),
+)
+
+
+@pytest.mark.parametrize("language", ("en", "en-us", "en-GB"))
+@pytest.mark.parametrize(("source", "expected"), ENGLISH_LEXICAL_POSSESSIVE_CASES)
+def test_english_lexical_possessives_remain_unchanged(
+    language: str, source: str, expected: str
+) -> None:
+    result = prepare(source, language=language, use_spacy=False)
+
+    assert result.source_text == source
+    assert result.spoken_text == expected
+    assert result.source_replacements == ()
+
+
+@pytest.mark.parametrize(
+    "adapter", (prepare_for_kokorog2p, prepare_for_piperg2p), ids=("kokoro", "piper")
+)
+@pytest.mark.parametrize(
+    "source",
+    (
+        "Threaten a SecUnit's client",
+        "SecUnit’s client",
+        "SecUnits' clients",
+        "robot's client",
+        "don't",
+        "O'Connor",
+        "MedBot's client",
+    ),
+)
+def test_english_lexical_possessives_survive_g2p_adapters(adapter, source: str) -> None:
+    result = adapter(source, language="en")
+
+    assert result.source_text == source
+    assert result.spoken_text == source
+    assert result.source_replacements == ()
+
+
+@pytest.mark.parametrize("generic_mode", ("known_only", "conservative_unknown", "spell_unknown"))
+@pytest.mark.parametrize("generic_case", ("upper", "lower"))
+@pytest.mark.parametrize("fallback_mode", ("preserve", "spell"))
+def test_unknown_mixed_case_possessives_survive_policy_modes(
+    generic_mode: str, generic_case: str, fallback_mode: str
+) -> None:
+    source = "SecUnit's client MedBot's"
+    result = prepare(
+        source,
+        language="en",
+        generic_acronym_mode=generic_mode,
+        generic_acronym_case=generic_case,
+        sequence_fallback_mode=fallback_mode,
+        use_spacy=False,
+    )
+
+    assert result.spoken_text == source
+    assert result.source_replacements == ()
+
+
+def test_english_lexical_possessives_respect_annotations_profiles_and_protection() -> None:
+    source = "SecUnit's client"
+    start = source.index("SecUnit's")
+    end = start + len("SecUnit's")
+    annotation = TokenAnnotation(start, end, text="SecUnit's", pos="PROPN")
+    unrelated_profile = SpeechProfile(
+        "unrelated-glossary", glossary=(GlossaryEntry("Elsewhere", "somewhere else"),)
+    )
+    result = prepare(source, language="en", profile=unrelated_profile, annotations=(annotation,))
+
+    assert result.spoken_text == source
+    assert result.source_replacements == ()
+
+    possessive_profile = SpeechProfile(
+        "possessive-positive-control",
+        glossary=(GlossaryEntry("SecUnit", "security unit", case_sensitive=True),),
+    )
+    expanded = prepare(source, language="en", profile=possessive_profile, use_spacy=False)
+    assert expanded.spoken_text == "security unit's client"
+    assert [(item.source, item.replacement) for item in expanded.source_replacements] == [
+        ("SecUnit", "security unit")
+    ]
+
+    protected = prepare(
+        source,
+        language="en",
+        profile=possessive_profile,
+        protected_spans=((start, end),),
+        use_spacy=False,
+    )
+    assert protected.spoken_text == source
+    assert not any(
+        item.source_start < end and start < item.source_end
+        for item in protected.source_replacements
+    )
+
+
+def test_explicit_symbol_removal_keeps_its_documented_possessive_behavior() -> None:
+    source = "Threaten a SecUnit's client"
+    result = prepare(source, language="en", symbol_mode="remove", use_spacy=False)
+
+    assert result.spoken_text == "Threaten a SecUnit s client"
+    assert [(item.source, item.replacement, item.rule) for item in result.source_replacements] == [
+        ("'", " ", "symbol.remove")
+    ]
+
+
+def test_english_lexical_possessive_does_not_change_non_english_baseline() -> None:
+    source = "MedBot's client"
+
+    assert prepare(source, language="de", use_spacy=False).spoken_text == source
+
+
+def test_unchanged_english_possessive_has_identity_source_mapping() -> None:
+    source = "MedBot's client"
+    result = prepare(source, language="en", use_spacy=False)
+    start = source.index("MedBot's")
+    end = start + len("MedBot's")
+
+    assert result.source_replacements == ()
+    assert result.offset_map.map_source_span(start, end) == (start, end)
+    for bias in ("left", "right"):
+        assert result.offset_map.source_to_output(start, bias=bias) == start
+        assert result.offset_map.source_to_output(end, bias=bias) == end
+
+
+def test_english_possessive_mapping_survives_an_earlier_abbreviation_expansion() -> None:
+    source = "ID before MedBot's client"
+    result = prepare(source, language="en", use_spacy=False)
+    start = source.index("MedBot's")
+    end = start + len("MedBot's")
+    mapped_start, mapped_end = result.offset_map.map_source_span(start, end)
+
+    assert result.spoken_text == "I D before MedBot's client"
+    assert result.spoken_text[mapped_start:mapped_end] == source[start:end]
+    for bias in ("left", "right"):
+        assert result.offset_map.source_to_output(start, bias=bias) == mapped_start
+        assert result.offset_map.source_to_output(end, bias=bias) == mapped_end
+    assert [(item.source, item.replacement, item.rule) for item in result.source_replacements] == [
+        ("ID", "I D", "abbr:I.D.")
+    ]
 
 
 @pytest.mark.parametrize(

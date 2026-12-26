@@ -178,18 +178,18 @@ def iter_replacements(
             if replacement is not None:
                 add(match, replacement, "th.currency")
 
-    for match in iter_unit_matches(text, dependency_language, protected_spans=protected):
-        if _overlaps(match.start, match.end, protected):
+    for unit_match in iter_unit_matches(text, dependency_language, protected_spans=protected):
+        if _overlaps(unit_match.start, unit_match.end, protected):
             continue
         try:
-            replacement = _quantity_text(match, language=language)
+            replacement = _quantity_text(unit_match, language=language)
         except (TypeError, ValueError):
             replacement = None
         if replacement is None:
             continue
-        rule = "th.currency" if match.category == "currency" else "th.quantity"
+        rule = "th.currency" if unit_match.category == "currency" else "th.quantity"
         candidates.append(
-            Replacement(match.start, match.end, replacement, "structured", "th", rule)
+            Replacement(unit_match.start, unit_match.end, replacement, "structured", "th", rule)
         )
     return tuple(candidates)
 

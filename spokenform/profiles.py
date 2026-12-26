@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
-from abbr2words import AbbreviationEntry, Expander
+from abbr2words import (
+    AbbreviationEntry,
+    Expander,
+    InitialismCase,
+    InitialismMode,
+    RegisteredInitialismMode,
+    SpeechStrategy,
+)
 
 from .language import normalize_language
 
@@ -136,11 +143,12 @@ def profile_requires_registered_spelling(profile: SpeechProfile) -> bool:
 
 
 def _to_abbreviation_entry(entry: GlossaryEntry) -> AbbreviationEntry:
-    speech_strategy = {
+    speech_strategies: dict[GlossaryReadAs, SpeechStrategy] = {
         "long_form": "expand",
         "letters": "spell_source",
         "custom": "custom",
-    }[entry.read_as]
+    }
+    speech_strategy = speech_strategies[entry.read_as]
     return AbbreviationEntry(
         abbreviation=entry.abbreviation,
         expansion=entry.long_form,
@@ -163,9 +171,9 @@ def get_compiled_profile_expander(
     profile: SpeechProfile,
     language: str,
     context: bool,
-    initialism_mode: str,
-    initialism_case: str,
-    registered_initialism_mode: str,
+    initialism_mode: InitialismMode,
+    initialism_case: InitialismCase,
+    registered_initialism_mode: RegisteredInitialismMode,
 ) -> Expander:
     """Compile and cache one isolated dependency registry for a profile."""
     expander = Expander(
